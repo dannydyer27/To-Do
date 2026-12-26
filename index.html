@@ -1,0 +1,496 @@
+<!DOCTYPE html>
+<html lang="en-AU">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="To do">
+<title>To do</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='13' fill='none' stroke='%23c8451b' stroke-width='4'/%3E%3Ccircle cx='16' cy='16' r='5' fill='%23c8451b'/%3E%3C/svg%3E">
+<style>
+:root {
+  color-scheme: light dark;
+  --bg: #eef1f0; --panel: #fff; --ink: #18211f; --soft: #5a6764; --line: #d7dedb;
+  --done: #2b6b5d; --target: #c8451b; --target-bg: #fbe9e2; --late: #b3261e;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #111716; --panel: #1a2220; --ink: #e8eeec; --soft: #9aa8a4; --line: #2d3835;
+    --done: #6dbda9; --target: #ff8657; --target-bg: #3a221a; --late: #ff8a80;
+  }
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.45 system-ui, sans-serif; }
+button, input, select, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; background: none; border: 0; padding: 0; }
+:focus-visible { outline: 2px solid var(--target); outline-offset: 2px; border-radius: 6px; }
+h1 { font-size: 1.7rem; line-height: 1.2; margin: 0; letter-spacing: -.02em; overflow-wrap: anywhere; }
+h2 { font-size: .95rem; margin: 1.6rem 0 .4rem; color: var(--soft); font-weight: 600; }
+input, select, textarea {
+  width: 100%; min-height: 44px; padding: .55rem .7rem; background: var(--bg);
+  border: 1px solid var(--line); border-radius: 8px;
+}
+.btn { min-height: 44px; padding: 0 1.1rem; border-radius: 8px; background: var(--ink); color: var(--panel); font-weight: 600; }
+.btn.plain { background: none; color: var(--ink); border: 1px solid var(--line); }
+.btn.danger { background: none; color: var(--late); padding: 0 .4rem; }
+.btn:disabled { opacity: .5; }
+
+#app { display: grid; grid-template-columns: 280px minmax(0, 1fr); min-height: 100dvh; }
+nav { padding: 1.4rem .8rem; border-right: 1px solid var(--line); display: flex; flex-direction: column; }
+nav a {
+  display: flex; align-items: center; gap: .7rem; min-height: 46px; padding: 0 .8rem;
+  color: inherit; text-decoration: none; border-radius: 8px;
+}
+nav a span:nth-last-child(2) { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+nav a b { font-variant-numeric: tabular-nums; color: var(--soft); font-weight: 600; }
+nav a[aria-current] { background: var(--panel); font-weight: 600; }
+nav a.today b { color: var(--target); }
+nav hr { width: 100%; border: 0; border-top: 1px solid var(--line); margin: .7rem 0; }
+nav form { display: flex; gap: .5rem; margin-top: .6rem; }
+nav form input { background: transparent; }
+nav footer { margin-top: auto; padding: 1.5rem .8rem 0; font-size: .85rem; color: var(--soft); }
+nav footer button { text-decoration: underline; min-height: 44px; }
+.nav-ico { width: 22px; height: 22px; flex: none; }
+
+main { padding: 1.6rem clamp(1rem, 4vw, 3rem) 4rem; max-width: 820px; width: 100%; }
+.head { display: flex; align-items: center; gap: .6rem; margin-bottom: 1.1rem; }
+.head > div { flex: 1; min-width: 0; }
+.head p { margin: .2rem 0 0; color: var(--soft); }
+.back { display: none; width: 44px; height: 44px; margin-left: -.7rem; font-size: 1.5rem; }
+.icon-btn { min-width: 44px; min-height: 44px; color: var(--soft); font-size: .9rem; padding: 0 .4rem; }
+
+.add { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: .5rem; display: flex; flex-wrap: wrap; gap: .5rem; }
+.add .title { flex: 1 1 100%; background: transparent; border-color: transparent; }
+.add select, .add .date { flex: 1 1 100px; width: auto; min-width: 0; font-size: .9rem; }
+
+ul { list-style: none; margin: 0; padding: 0; }
+.task { display: flex; align-items: center; border-bottom: 1px solid var(--line); }
+.task .check, .task .aim { width: 48px; height: 52px; flex: none; display: grid; place-items: center; }
+.task .check { margin-left: -12px; }
+.task .aim { margin-right: -12px; }
+.ring { width: 22px; height: 22px; border: 2px solid var(--soft); border-radius: 50%; display: grid; place-items: center; color: var(--panel); font-size: 13px; line-height: 1; }
+[aria-checked=true] .ring { background: var(--done); border-color: var(--done); }
+.aim svg, .nav-ico { fill: none; stroke: currentColor; stroke-width: 2; }
+.aim { color: var(--soft); }
+.aim svg { width: 24px; height: 24px; }
+.aim[aria-pressed=true] { color: var(--target); }
+.aim[aria-pressed=true] .dot, .nav-ico .dot { fill: currentColor; }
+.today .nav-ico { color: var(--target); }
+.task .body { flex: 1; min-width: 0; text-align: left; padding: .65rem .3rem; overflow-wrap: anywhere; }
+.task small { display: block; color: var(--soft); }
+.task small .late { color: var(--late); font-weight: 600; }
+.task.done .body > span { text-decoration: line-through; color: var(--soft); }
+.empty { color: var(--soft); padding: 1.4rem 0; }
+summary { cursor: pointer; color: var(--soft); font-weight: 600; font-size: .95rem; min-height: 44px; display: flex; align-items: center; margin-top: 1rem; }
+summary::before { content: "›"; margin-right: .5rem; transition: transform .15s; }
+details[open] summary::before { transform: rotate(90deg); }
+
+dialog { border: 1px solid var(--line); border-radius: 14px; background: var(--panel); color: inherit; width: min(480px, calc(100vw - 1.5rem)); padding: 1.2rem; max-height: 92dvh; overflow: auto; }
+dialog::backdrop { background: rgb(0 0 0 / .45); }
+label { display: block; font-size: .88rem; color: var(--soft); margin-bottom: .8rem; }
+label > input, label > select, label > textarea { margin-top: .25rem; font-size: 1rem; color: var(--ink); }
+label.tick { display: flex; align-items: center; gap: .6rem; min-height: 44px; color: var(--ink); font-size: 1rem; }
+label.tick input { width: 22px; min-height: 22px; height: 22px; margin: 0; accent-color: var(--target); }
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: .8rem; }
+.two > * { min-width: 0; }
+.actions { display: flex; gap: .6rem; align-items: center; }
+.actions .danger { margin-right: auto; }
+
+#auth { max-width: 380px; margin: 12vh auto; padding: 0 1.2rem; }
+#auth h1 { margin-bottom: 1.4rem; }
+#auth .btn { width: 100%; margin-bottom: .6rem; }
+#auth input { background: var(--panel); }
+#toast { position: fixed; left: 50%; bottom: calc(1.2rem + env(safe-area-inset-bottom)); transform: translateX(-50%); background: var(--ink); color: var(--panel); border-radius: 10px; padding: .3rem 1rem; min-height: 44px; display: flex; align-items: center; gap: 1rem; width: max-content; max-width: calc(100vw - 2rem); }
+#toast button { font-weight: 700; text-decoration: underline; min-height: 40px; }
+
+@media (max-width: 720px) {
+  #app { display: block; }
+  nav { min-height: 100dvh; border: 0; padding-top: max(1.4rem, env(safe-area-inset-top)); }
+  nav a { min-height: 52px; font-size: 1.08rem; }
+  main { padding-top: max(1rem, env(safe-area-inset-top)); }
+  .back { display: block; }
+  #app.at-home main, #app:not(.at-home) nav { display: none; }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+
+<form id="auth" hidden>
+  <h1>To do</h1>
+  <label>Email<input id="email" type="email" autocomplete="email" required></label>
+  <label>Password<input id="password" type="password" autocomplete="current-password" minlength="8" required></label>
+  <button class="btn" value="in">Sign in</button>
+  <button class="btn plain" value="up">Create account</button>
+  <p id="authMsg" role="status"></p>
+</form>
+
+<div id="app" hidden>
+  <nav id="nav" aria-label="Lists"></nav>
+  <main id="main"></main>
+</div>
+
+<dialog id="editor" aria-label="Edit task">
+  <form method="dialog" id="editForm">
+    <label>Task<input name="title" maxlength="500" required></label>
+    <label class="tick"><input type="checkbox" name="target"> Target for today</label>
+    <div class="two">
+      <label>Scheduled for<input type="date" name="due_date"></label>
+      <label>Repeat<select name="repeat">
+        <option value="">Never</option><option value="daily">Daily</option>
+        <option value="weekdays">Weekdays</option><option value="weekly">Weekly</option>
+        <option value="monthly">Monthly</option>
+      </select></label>
+    </div>
+    <label>List<select name="list_id"></select></label>
+    <label>Notes<textarea name="notes" rows="3"></textarea></label>
+    <div class="actions">
+      <button type="button" class="btn danger" id="deleteTask">Delete</button>
+      <button type="button" class="btn plain" id="cancelEdit">Cancel</button>
+      <button class="btn">Save</button>
+    </div>
+  </form>
+</dialog>
+
+<div id="toast" role="status" hidden></div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.121.0/dist/umd/supabase.js"
+  integrity="sha384-8iyj9fdzaHyaEbnrpV+/XO7DfQDpyCLUCXjvf8ZUSCdo2V6Tl2aFEkgp+PKsaN+p" crossorigin="anonymous"></script>
+<script>
+// ---------- Config ----------
+// The publishable key is meant to be public. Row level security protects the data.
+const SUPABASE_URL = 'https://wkeqhebpkcvqtbrjkaxg.supabase.co';
+const SUPABASE_KEY = 'sb_publishable_q9VDr96tP6FhYERAlfq86A_OBdikVOl';
+const db = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+// ---------- Helpers ----------
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const parse = (s) => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
+const today = () => iso(new Date());
+const addDays = (s, n) => { const d = parse(s); d.setDate(d.getDate() + n); return iso(d); };
+
+function dateLabel(s) {
+  const t = today();
+  if (s === t) return 'Today';
+  if (s === addDays(t, 1)) return 'Tomorrow';
+  if (s === addDays(t, -1)) return 'Yesterday';
+  const d = parse(s);
+  const opts = { weekday: 'short', day: 'numeric', month: 'short' };
+  if (d.getFullYear() !== new Date().getFullYear()) opts.year = 'numeric';
+  return d.toLocaleDateString('en-AU', opts);
+}
+
+// Next occurrence after today, so an overdue repeat doesn't come back already late.
+function nextDue(due, repeat) {
+  const start = parse(due);
+  const t = today();
+  for (let i = 1; ; i++) {
+    let s;
+    if (repeat === 'monthly') {
+      const last = new Date(start.getFullYear(), start.getMonth() + i + 1, 0).getDate();
+      s = iso(new Date(start.getFullYear(), start.getMonth() + i, Math.min(start.getDate(), last)));
+    } else {
+      s = addDays(due, repeat === 'weekly' ? i * 7 : i);
+      if (repeat === 'weekdays' && [0, 6].includes(parse(s).getDay())) continue;
+    }
+    if (s > t) return s;
+  }
+}
+
+// ---------- State ----------
+let lists = [], tasks = [], userId = null, editing = null, doneOpen = false, toastTimer;
+const open = () => tasks.filter((t) => !t.completed_at);
+const listName = (id) => lists.find((l) => l.id === id)?.name ?? '';
+const byDue = (a, b) => (a.due_date ?? '9999').localeCompare(b.due_date ?? '9999') || a.created_at.localeCompare(b.created_at);
+const doneToday = (t) => t.completed_at && iso(new Date(t.completed_at)) === today();
+const route = () => location.hash.slice(1) || 'home';
+
+function toast(msg, undo) {
+  const el = $('#toast');
+  el.innerHTML = `<span>${esc(msg)}</span>`;
+  if (undo) {
+    const b = document.createElement('button');
+    b.textContent = 'Undo';
+    b.onclick = () => { el.hidden = true; undo(); };
+    el.append(b);
+  }
+  el.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { el.hidden = true; }, 6000);
+}
+
+// ---------- Data ----------
+async function run(query) {
+  const { data, error } = await query;
+  if (error) throw error;
+  return data;
+}
+// Runs a change; if it fails, says so and reloads what is really saved.
+async function attempt(fn) {
+  try { return await fn(); }
+  catch (e) { console.error(e); toast(`Not saved: ${e.message}`); await load().catch(() => {}); }
+}
+
+async function load() {
+  const [l, o, d] = await Promise.all([
+    run(db.from('lists').select('*').order('created_at')),
+    run(db.from('tasks').select('*').is('completed_at', null).order('created_at')),
+    run(db.from('tasks').select('*').not('completed_at', 'is', null).order('completed_at', { ascending: false }).limit(300)),
+  ]);
+  lists = l; tasks = [...o, ...d];
+  if (!lists.length) lists = await run(db.from('lists').insert({ name: 'Tasks' }).select());
+  render();
+}
+
+function save(id, patch) {
+  Object.assign(tasks.find((t) => t.id === id), patch);
+  render();
+  return attempt(() => run(db.from('tasks').update(patch).eq('id', id)));
+}
+
+async function complete(t) {
+  if (t.completed_at) return save(t.id, { completed_at: null });
+  const { repeat } = t;
+  let next = null;
+  if (repeat) {
+    next = await attempt(async () => (await run(db.from('tasks').insert({
+      list_id: t.list_id, title: t.title, notes: t.notes, repeat, due_date: nextDue(t.due_date, repeat),
+    }).select()))[0]);
+    if (!next) return;
+    tasks.push(next);
+  }
+  // The repeat moves to the next copy, so re-opening this one can't create duplicates.
+  save(t.id, { completed_at: new Date().toISOString(), repeat: null });
+  toast(next ? `Done. Next: ${dateLabel(next.due_date)}` : 'Done', async () => {
+    if (next) {
+      tasks = tasks.filter((x) => x.id !== next.id);
+      await attempt(() => run(db.from('tasks').delete().eq('id', next.id)));
+    }
+    save(t.id, { completed_at: null, repeat });
+  });
+}
+
+// ---------- Rendering ----------
+const TARGET = (cls = '') => `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle class="dot" cx="12" cy="12" r="3.5"/></svg>`;
+const CAL = '<svg class="nav-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M8 3v4M16 3v4"/></svg>';
+
+function row(t, showList) {
+  const aimed = t.target_date === today();
+  const meta = [];
+  if (showList) meta.push(esc(listName(t.list_id)));
+  if (t.due_date) meta.push(`<span class="${!t.completed_at && t.due_date < today() ? 'late' : ''}">${dateLabel(t.due_date)}</span>`);
+  if (t.repeat) meta.push(`repeats ${t.repeat === 'weekdays' ? 'on weekdays' : t.repeat}`);
+  if (t.notes) meta.push('has notes');
+  return `<li class="task ${t.completed_at ? 'done' : ''}" data-id="${t.id}">
+    <button class="check" data-act="check" role="checkbox" aria-checked="${!!t.completed_at}" aria-label="Done: ${esc(t.title)}"><span class="ring">${t.completed_at ? '✓' : ''}</span></button>
+    <button class="body" data-act="edit"><span>${esc(t.title)}</span>${meta.length ? `<small>${meta.join(' · ')}</small>` : ''}</button>
+    ${t.completed_at ? '' : `<button class="aim" data-act="aim" aria-pressed="${aimed}" aria-label="Target for today: ${esc(t.title)}" title="Target for today">${TARGET()}</button>`}
+  </li>`;
+}
+const section = (title, items, showList = true) =>
+  items.length ? `${title ? `<h2>${title}</h2>` : ''}<ul>${items.map((t) => row(t, showList)).join('')}</ul>` : '';
+
+function addForm(kind, listId) {
+  const pick = kind === 'list' ? '' : `<select name="list_id" aria-label="List">${lists.map((l) => `<option value="${l.id}">${esc(l.name)}</option>`).join('')}</select>`;
+  const date = `<input class="date" type="date" name="due_date" aria-label="Scheduled for" ${kind === 'scheduled' ? `required value="${today()}"` : ''}>`;
+  return `<form class="add" id="addTask" data-kind="${kind}" data-list="${listId ?? ''}">
+    <input class="title" name="title" maxlength="500" required autocomplete="off" aria-label="New task" placeholder="${kind === 'today' ? 'Add a target for today' : 'Add a task'}">
+    ${pick}${date}<button class="btn">Add</button></form>`;
+}
+
+function head(title, sub, extra = '') {
+  return `<div class="head"><button class="back" data-act="back" aria-label="Back to lists">‹</button>
+    <div><h1>${esc(title)}</h1>${sub ? `<p>${sub}</p>` : ''}</div>${extra}</div>`;
+}
+
+function renderNav() {
+  const o = open(), r = route() === 'home' ? 'today' : route(), t = today();
+  const link = (href, icon, name, n, cls = '') =>
+    `<a href="#${href}" class="${cls}" ${r === href ? 'aria-current="page"' : ''}>${icon}<span>${esc(name)}</span><b>${n}</b></a>`;
+  const draft = $('#newList')?.value ?? '';
+  const focused = document.activeElement?.id === 'newList';
+  $('#nav').innerHTML =
+    link('today', TARGET('nav-ico'), 'Today', o.filter((x) => x.target_date === t).length, 'today') +
+    link('scheduled', CAL, 'Scheduled', o.filter((x) => x.due_date).length) + '<hr>' +
+    lists.map((l) => link(`list/${l.id}`, '', l.name, o.filter((x) => x.list_id === l.id).length)).join('') +
+    `<form id="addList"><input id="newList" maxlength="80" required autocomplete="off" placeholder="New list" aria-label="New list name"><button class="btn plain">Add</button></form>
+     <footer><button data-act="signout">Sign out</button></footer>`;
+  $('#newList').value = draft;
+  if (focused) $('#newList').focus();
+}
+
+function renderMain() {
+  const r = route(), t = today(), o = open().sort(byDue);
+  if (r.startsWith('list/')) {
+    const l = lists.find((x) => x.id === r.slice(5));
+    if (!l) { location.replace('#home'); return; }
+    const items = o.filter((x) => x.list_id === l.id);
+    const done = tasks.filter((x) => x.completed_at && x.list_id === l.id).sort((a, b) => b.completed_at.localeCompare(a.completed_at));
+    $('#main').innerHTML = head(l.name, '', '<button class="icon-btn" data-act="rename">Rename</button><button class="icon-btn" data-act="dellist">Delete</button>') +
+      addForm('list', l.id) + (section('', items, false) || '<p class="empty">Nothing open in this list.</p>') +
+      (done.length ? `<details ${doneOpen ? 'open' : ''}><summary>Completed</summary><ul>${done.map((x) => row(x, false)).join('')}</ul></details>` : '');
+  } else if (r === 'scheduled') {
+    const s = o.filter((x) => x.due_date);
+    const week = addDays(t, 7);
+    $('#main').innerHTML = head('Scheduled') + addForm('scheduled') +
+      (section('Overdue', s.filter((x) => x.due_date < t)) +
+       section('Today', s.filter((x) => x.due_date === t)) +
+       section('Next 7 days', s.filter((x) => x.due_date > t && x.due_date <= week)) +
+       section('Later', s.filter((x) => x.due_date > week)) || '<p class="empty">Nothing scheduled. Give a task a date and it shows here.</p>');
+  } else {
+    const aimed = o.filter((x) => x.target_date === t);
+    const left = o.filter((x) => x.target_date && x.target_date < t);
+    const due = o.filter((x) => x.due_date && x.due_date <= t && !x.target_date || x.due_date <= t && x.due_date && x.target_date > t);
+    const done = tasks.filter((x) => x.target_date === t && x.completed_at || !x.target_date && doneToday(x));
+    $('#main').innerHTML = head('Today', new Date().toLocaleDateString('en-AU', { weekday: 'long', day: 'numeric', month: 'long' })) +
+      addForm('today') +
+      (section('', aimed) || `<p class="empty">${done.length ? 'All targets done.' : 'No targets yet. Tap the target beside any task to put it here.'}</p>`) +
+      section('Unfinished from earlier days', left) + section('Due, not yet a target', due) + section('Done today', done);
+  }
+}
+
+function render() {
+  $('#app').classList.toggle('at-home', route() === 'home');
+  // Keep a half-typed task when the page redraws.
+  const f = $('#addTask');
+  const key = f && f.dataset.kind + f.dataset.list;
+  const kept = f && Object.fromEntries(new FormData(f));
+  const focused = f?.contains(document.activeElement) && document.activeElement.name;
+  renderNav();
+  renderMain();
+  const g = $('#addTask');
+  if (g && kept && key === g.dataset.kind + g.dataset.list) {
+    for (const [k, v] of Object.entries(kept)) if (g.elements[k]) g.elements[k].value = v;
+    if (focused) g.elements[focused]?.focus();
+  }
+}
+
+// ---------- Events ----------
+function openEditor(t) {
+  editing = t;
+  const f = $('#editForm').elements;
+  f.list_id.innerHTML = lists.map((l) => `<option value="${l.id}">${esc(l.name)}</option>`).join('');
+  f.title.value = t.title; f.notes.value = t.notes; f.due_date.value = t.due_date ?? '';
+  f.repeat.value = t.repeat ?? ''; f.list_id.value = t.list_id; f.target.checked = t.target_date === today();
+  $('#editor').showModal();
+}
+
+$('#editForm').addEventListener('submit', () => {
+  const f = $('#editForm').elements, t = editing;
+  const wasAimed = t.target_date === today();
+  save(t.id, {
+    title: f.title.value.trim() || t.title, notes: f.notes.value.trim(), list_id: f.list_id.value,
+    repeat: f.repeat.value || null,
+    due_date: f.due_date.value || (f.repeat.value ? today() : null), // a repeat needs a start date
+    target_date: f.target.checked === wasAimed ? t.target_date : f.target.checked ? today() : null,
+  });
+});
+$('#cancelEdit').onclick = () => $('#editor').close();
+$('#deleteTask').onclick = async () => {
+  const t = editing;
+  $('#editor').close();
+  tasks = tasks.filter((x) => x.id !== t.id);
+  render();
+  await attempt(async () => {
+    await run(db.from('tasks').delete().eq('id', t.id));
+    toast('Deleted', () => attempt(async () => { await run(db.from('tasks').insert(t)); await load(); }));
+  });
+};
+
+document.addEventListener('click', async (e) => {
+  const b = e.target.closest('[data-act]');
+  if (!b) return;
+  const t = tasks.find((x) => x.id === b.closest('.task')?.dataset.id);
+  const list = lists.find((l) => l.id === route().slice(5));
+  switch (b.dataset.act) {
+    case 'check': b.disabled = true; complete(t); break;
+    case 'aim': save(t.id, { target_date: t.target_date === today() ? null : today() }); break;
+    case 'edit': openEditor(t); break;
+    case 'back': location.hash = 'home'; break;
+    case 'signout': await db.auth.signOut({ scope: 'local' }); break;
+    case 'rename': {
+      const name = prompt('List name', list.name)?.trim().slice(0, 80);
+      if (!name) return;
+      list.name = name; render();
+      attempt(() => run(db.from('lists').update({ name }).eq('id', list.id)));
+      break;
+    }
+    case 'dellist':
+      if (!confirm(`Delete "${list.name}" and every task in it? This can't be undone.`)) return;
+      await attempt(async () => {
+        await run(db.from('lists').delete().eq('id', list.id));
+        location.hash = 'home';
+        await load();
+      });
+  }
+});
+document.addEventListener('toggle', (e) => { if (e.target.matches('details')) doneOpen = e.target.open; }, true);
+
+document.addEventListener('submit', async (e) => {
+  const f = e.target;
+  if (f.id === 'addTask') {
+    e.preventDefault();
+    const title = f.elements.title.value.trim();
+    if (!title) return;
+    const row = {
+      title, list_id: f.dataset.list || f.elements.list_id.value,
+      due_date: f.elements.due_date.value || null,
+      target_date: f.dataset.kind === 'today' ? today() : null,
+    };
+    const btn = f.querySelector('.btn');
+    btn.disabled = true;
+    const made = await attempt(() => run(db.from('tasks').insert(row).select()));
+    btn.disabled = false;
+    if (!made) return;
+    tasks.push(made[0]);
+    const cur = $('#addTask');
+    if (cur) { cur.elements.title.value = ''; if (f.dataset.kind !== 'scheduled') cur.elements.due_date.value = ''; }
+    render();
+    $('#addTask')?.elements.title.focus();
+  } else if (f.id === 'addList') {
+    e.preventDefault();
+    const name = f.elements.newList.value.trim();
+    if (!name) return;
+    const made = await attempt(() => run(db.from('lists').insert({ name }).select()));
+    if (!made) return;
+    lists.push(made[0]);
+    $('#newList').value = '';
+    location.hash = `list/${made[0].id}`;
+  } else if (f.id === 'auth') {
+    e.preventDefault();
+    const creds = { email: $('#email').value.trim(), password: $('#password').value };
+    const signUp = e.submitter?.value === 'up';
+    $('#authMsg').textContent = '';
+    const { data, error } = signUp
+      ? await db.auth.signUp({ ...creds, options: { emailRedirectTo: location.origin + location.pathname } })
+      : await db.auth.signInWithPassword(creds);
+    if (error) $('#authMsg').textContent = error.message;
+    else if (!data.session) $('#authMsg').textContent = 'Check your email to confirm the account, then sign in here.';
+    $('#password').value = '';
+  }
+});
+
+window.addEventListener('hashchange', () => { if (userId) { doneOpen = false; render(); scrollTo(0, 0); } });
+// Pick up changes made on another device, and roll over to a new day.
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden && userId && !$('#editor').open) load().catch((e) => toast(`Couldn't refresh: ${e.message}`));
+});
+
+db.auth.onAuthStateChange((_event, session) => {
+  const id = session?.user.id ?? null;
+  $('#auth').hidden = !!id;
+  $('#app').hidden = !id;
+  if (id === userId) return;
+  userId = id;
+  lists = []; tasks = [];
+  // Deferred: Supabase calls made inside this callback can deadlock.
+  if (id) setTimeout(() => load().catch((e) => toast(`Couldn't load: ${e.message}`)), 0);
+  else { $('#nav').innerHTML = ''; $('#main').innerHTML = ''; }
+});
+</script>
+</body>
+</html>
