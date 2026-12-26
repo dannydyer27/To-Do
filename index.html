@@ -69,14 +69,10 @@ ul { list-style: none; margin: 0; padding: 0; }
 .task { display: flex; align-items: center; border-bottom: 1px solid var(--line); }
 .task .check, .task .aim { width: 48px; height: 52px; flex: none; display: grid; place-items: center; }
 .task .check { margin-left: -12px; }
-.task .aim { margin-right: -12px; }
 .ring { width: 22px; height: 22px; border: 2px solid var(--soft); border-radius: 50%; display: grid; place-items: center; color: var(--panel); font-size: 13px; line-height: 1; }
 [aria-checked=true] .ring { background: var(--done); border-color: var(--done); }
-.aim svg, .nav-ico { fill: none; stroke: currentColor; stroke-width: 2; }
-.aim { color: var(--soft); }
-.aim svg { width: 24px; height: 24px; }
-.aim[aria-pressed=true] { color: var(--target); }
-.aim[aria-pressed=true] .dot, .nav-ico .dot { fill: currentColor; }
+.nav-ico { fill: none; stroke: currentColor; stroke-width: 2; }
+.nav-ico .dot { fill: currentColor; }
 .today .nav-ico { color: var(--target); }
 .task .body { flex: 1; min-width: 0; text-align: left; padding: .65rem .3rem; overflow-wrap: anywhere; }
 .task small { display: block; color: var(--soft); }
@@ -91,12 +87,11 @@ dialog { border: 1px solid var(--line); border-radius: 14px; background: var(--p
 dialog::backdrop { background: rgb(0 0 0 / .45); }
 label { display: block; font-size: .88rem; color: var(--soft); margin-bottom: .8rem; }
 label > input, label > select, label > textarea { margin-top: .25rem; font-size: 1rem; color: var(--ink); }
-label.tick { display: flex; align-items: center; gap: .6rem; min-height: 44px; color: var(--ink); font-size: 1rem; }
-label.tick input { width: 22px; min-height: 22px; height: 22px; margin: 0; accent-color: var(--target); }
 .two { display: grid; grid-template-columns: 1fr 1fr; gap: .8rem; }
 .two > * { min-width: 0; }
 .actions { display: flex; gap: .6rem; align-items: center; }
 .actions .danger { margin-right: auto; }
+.task .target-select { width: 145px; min-height: 40px; flex: 0 0 145px; margin: 0 .1rem 0 .3rem; padding: .35rem; font-size: .82rem; }
 
 #auth { max-width: 380px; margin: 12vh auto; padding: 0 1.2rem; }
 #auth h1 { margin-bottom: 1.4rem; }
@@ -135,7 +130,9 @@ label.tick input { width: 22px; min-height: 22px; height: 22px; margin: 0; accen
 <dialog id="editor" aria-label="Edit task">
   <form method="dialog" id="editForm">
     <label>Task<input name="title" maxlength="500" required></label>
-    <label class="tick"><input type="checkbox" name="target"> Target for today</label>
+    <label>Target<select name="target">
+      <option value="">No target</option><option value="today">Today</option><option value="week">Current week</option>
+    </select></label>
     <div class="two">
       <label>Scheduled for<input type="date" name="due_date"></label>
       <label>Repeat<select name="repeat">
@@ -172,6 +169,7 @@ const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0
 const parse = (s) => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
 const today = () => iso(new Date());
 const addDays = (s, n) => { const d = parse(s); d.setDate(d.getDate() + n); return iso(d); };
+const weekStart = (s = today()) => addDays(s, -((parse(s).getDay() + 6) % 7));
 
 function dateLabel(s) {
   const t = today();
@@ -279,7 +277,7 @@ const TARGET = (cls = '') => `<svg class="${cls}" viewBox="0 0 24 24" aria-hidde
 const CAL = '<svg class="nav-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M8 3v4M16 3v4"/></svg>';
 
 function row(t, showList) {
-  const aimed = t.target_date === today();
+  const target = targetChoice(t);
   const meta = [];
   if (showList) meta.push(esc(listName(t.list_id)));
   if (t.due_date) meta.push(`<span class="${!t.completed_at && t.due_date < today() ? 'late' : ''}">${dateLabel(t.due_date)}</span>`);
@@ -288,9 +286,16 @@ function row(t, showList) {
   return `<li class="task ${t.completed_at ? 'done' : ''}" data-id="${t.id}">
     <button class="check" data-act="check" role="checkbox" aria-checked="${!!t.completed_at}" aria-label="Done: ${esc(t.title)}"><span class="ring">${t.completed_at ? '✓' : ''}</span></button>
     <button class="body" data-act="edit"><span>${esc(t.title)}</span>${meta.length ? `<small>${meta.join(' · ')}</small>` : ''}</button>
-    ${t.completed_at ? '' : `<button class="aim" data-act="aim" aria-pressed="${aimed}" aria-label="Target for today: ${esc(t.title)}" title="Target for today">${TARGET()}</button>`}
+    ${t.completed_at ? '' : `<select class="target-select" data-target aria-label="Target for ${esc(t.title)}">
+      <option value="" ${target === '' ? 'selected' : ''}>No target</option>
+      <option value="today" ${target === 'today' ? 'selected' : ''}>Today</option>
+      <option value="week" ${target === 'week' ? 'selected' : ''}>Current week</option>
+      ${target === 'previous' ? '<option value="previous" selected>Previous target</option>' : ''}
+    </select>`}
   </li>`;
 }
+const targetChoice = (t) => t.target_date === today() ? 'today' : t.target_week === weekStart() ? 'week' :
+  t.target_date || t.target_week ? 'previous' : '';
 const section = (title, items, showList = true) =>
   items.length ? `${title ? `<h2>${title}</h2>` : ''}<ul>${items.map((t) => row(t, showList)).join('')}</ul>` : '';
 
@@ -298,7 +303,7 @@ function addForm(kind, listId) {
   const pick = kind === 'list' ? '' : `<select name="list_id" aria-label="List">${lists.map((l) => `<option value="${l.id}">${esc(l.name)}</option>`).join('')}</select>`;
   const date = `<input class="date" type="date" name="due_date" aria-label="Scheduled for" ${kind === 'scheduled' ? `required value="${today()}"` : ''}>`;
   return `<form class="add" id="addTask" data-kind="${kind}" data-list="${listId ?? ''}">
-    <input class="title" name="title" maxlength="500" required autocomplete="off" aria-label="New task" placeholder="${kind === 'today' ? 'Add a target for today' : 'Add a task'}">
+    <input class="title" name="title" maxlength="500" required autocomplete="off" aria-label="New task" placeholder="${kind === 'today' ? 'Add a target for today' : kind === 'week' ? 'Add a target for this week' : 'Add a task'}">
     ${pick}${date}<button class="btn">Add</button></form>`;
 }
 
@@ -308,13 +313,14 @@ function head(title, sub, extra = '') {
 }
 
 function renderNav() {
-  const o = open(), r = route() === 'home' ? 'today' : route(), t = today();
+  const o = open(), r = route() === 'home' ? 'today' : route(), t = today(), w = weekStart();
   const link = (href, icon, name, n, cls = '') =>
     `<a href="#${href}" class="${cls}" ${r === href ? 'aria-current="page"' : ''}>${icon}<span>${esc(name)}</span><b>${n}</b></a>`;
   const draft = $('#newList')?.value ?? '';
   const focused = document.activeElement?.id === 'newList';
   $('#nav').innerHTML =
     link('today', TARGET('nav-ico'), 'Today', o.filter((x) => x.target_date === t).length, 'today') +
+    link('current-week', CAL, 'Current Week', o.filter((x) => x.target_week === w).length) +
     link('scheduled', CAL, 'Scheduled', o.filter((x) => x.due_date).length) + '<hr>' +
     lists.map((l) => link(`list/${l.id}`, '', l.name, o.filter((x) => x.list_id === l.id).length)).join('') +
     `<form id="addList"><input id="newList" maxlength="80" required autocomplete="off" placeholder="New list" aria-label="New list name"><button class="btn plain">Add</button></form>
@@ -341,14 +347,30 @@ function renderMain() {
        section('Today', s.filter((x) => x.due_date === t)) +
        section('Next 7 days', s.filter((x) => x.due_date > t && x.due_date <= week)) +
        section('Later', s.filter((x) => x.due_date > week)) || '<p class="empty">Nothing scheduled. Give a task a date and it shows here.</p>');
+  } else if (r === 'current-week') {
+    const w = weekStart(t), end = addDays(w, 6);
+    const planned = o.filter((x) => x.target_week === w);
+    const earlier = o.filter((x) => x.target_week && x.target_week < w);
+    const due = o.filter((x) => x.due_date && x.due_date >= w && x.due_date <= end && !x.target_date && !x.target_week);
+    const done = tasks.filter((x) =>
+      x.target_week === w && x.completed_at ||
+      !x.target_week && !x.target_date && x.completed_at && iso(new Date(x.completed_at)) >= w && iso(new Date(x.completed_at)) <= end
+    );
+    const range = `${parse(w).toLocaleDateString('en-AU', { day: 'numeric', month: 'short' })} – ${parse(end).toLocaleDateString('en-AU', { day: 'numeric', month: 'short', year: 'numeric' })}`;
+    $('#main').innerHTML = head('Current Week', range) +
+      addForm('week') +
+      (section('', planned) || `<p class="empty">${done.length ? 'All targets done.' : 'No targets yet. Choose Current week beside any task to put it here.'}</p>`) +
+      section('Unfinished from earlier weeks', earlier) +
+      section('Due this week, not a target', due) +
+      section('Done this week', done);
   } else {
     const aimed = o.filter((x) => x.target_date === t);
     const left = o.filter((x) => x.target_date && x.target_date < t);
-    const due = o.filter((x) => x.due_date && x.due_date <= t && !x.target_date || x.due_date <= t && x.due_date && x.target_date > t);
-    const done = tasks.filter((x) => x.target_date === t && x.completed_at || !x.target_date && doneToday(x));
+    const due = o.filter((x) => x.due_date && x.due_date <= t && (!x.target_date || x.target_date > t) && x.target_week !== weekStart(t));
+    const done = tasks.filter((x) => x.target_date === t && x.completed_at || !x.target_date && !x.target_week && doneToday(x));
     $('#main').innerHTML = head('Today', new Date().toLocaleDateString('en-AU', { weekday: 'long', day: 'numeric', month: 'long' })) +
       addForm('today') +
-      (section('', aimed) || `<p class="empty">${done.length ? 'All targets done.' : 'No targets yet. Tap the target beside any task to put it here.'}</p>`) +
+      (section('', aimed) || `<p class="empty">${done.length ? 'All targets done.' : 'No targets yet. Choose Today beside any task to put it here.'}</p>`) +
       section('Unfinished from earlier days', left) + section('Due, not yet a target', due) + section('Done today', done);
   }
 }
@@ -374,19 +396,26 @@ function openEditor(t) {
   editing = t;
   const f = $('#editForm').elements;
   f.list_id.innerHTML = lists.map((l) => `<option value="${l.id}">${esc(l.name)}</option>`).join('');
+  f.target.innerHTML = '<option value="">No target</option><option value="today">Today</option><option value="week">Current week</option>';
+  if (targetChoice(t) === 'previous') {
+    f.target.insertAdjacentHTML('beforeend', '<option value="previous">Previous target</option>');
+  }
   f.title.value = t.title; f.notes.value = t.notes; f.due_date.value = t.due_date ?? '';
-  f.repeat.value = t.repeat ?? ''; f.list_id.value = t.list_id; f.target.checked = t.target_date === today();
+  f.repeat.value = t.repeat ?? ''; f.list_id.value = t.list_id;
+  f.target.value = targetChoice(t);
   $('#editor').showModal();
 }
 
 $('#editForm').addEventListener('submit', () => {
-  const f = $('#editForm').elements, t = editing;
-  const wasAimed = t.target_date === today();
+  const f = $('#editForm').elements, t = editing, target = f.target.value;
   save(t.id, {
     title: f.title.value.trim() || t.title, notes: f.notes.value.trim(), list_id: f.list_id.value,
     repeat: f.repeat.value || null,
     due_date: f.due_date.value || (f.repeat.value ? today() : null), // a repeat needs a start date
-    target_date: f.target.checked === wasAimed ? t.target_date : f.target.checked ? today() : null,
+    ...(target === 'previous' ? {} : {
+      target_date: target === 'today' ? today() : null,
+      target_week: target === 'week' ? weekStart() : null,
+    }),
   });
 });
 $('#cancelEdit').onclick = () => $('#editor').close();
@@ -408,7 +437,6 @@ document.addEventListener('click', async (e) => {
   const list = lists.find((l) => l.id === route().slice(5));
   switch (b.dataset.act) {
     case 'check': b.disabled = true; complete(t); break;
-    case 'aim': save(t.id, { target_date: t.target_date === today() ? null : today() }); break;
     case 'edit': openEditor(t); break;
     case 'back': location.hash = 'home'; break;
     case 'signout': await db.auth.signOut({ scope: 'local' }); break;
@@ -428,6 +456,16 @@ document.addEventListener('click', async (e) => {
       });
   }
 });
+document.addEventListener('change', (e) => {
+  const select = e.target.closest('[data-target]');
+  if (!select) return;
+  const t = tasks.find((x) => x.id === select.closest('.task')?.dataset.id);
+  if (!t || select.value === 'previous') return;
+  save(t.id, {
+    target_date: select.value === 'today' ? today() : null,
+    target_week: select.value === 'week' ? weekStart() : null,
+  });
+});
 document.addEventListener('toggle', (e) => { if (e.target.matches('details')) doneOpen = e.target.open; }, true);
 
 document.addEventListener('submit', async (e) => {
@@ -440,6 +478,7 @@ document.addEventListener('submit', async (e) => {
       title, list_id: f.dataset.list || f.elements.list_id.value,
       due_date: f.elements.due_date.value || null,
       target_date: f.dataset.kind === 'today' ? today() : null,
+      target_week: f.dataset.kind === 'week' ? weekStart() : null,
     };
     const btn = f.querySelector('.btn');
     btn.disabled = true;
