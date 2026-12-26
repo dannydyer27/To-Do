@@ -324,7 +324,7 @@ function addForm(kind, listId) {
       ${pick}${item}<button class="btn" ${items.length ? '' : 'disabled'}>Add target</button></form>`;
   }
   const title = '<input class="title" name="title" maxlength="500" required autocomplete="off" aria-label="New task" placeholder="Add a task">';
-  const date = `<input class="date" type="date" name="due_date" aria-label="Scheduled for" ${kind === 'scheduled' ? `required value="${today()}"` : ''}>`;
+  const date = '<input class="date" type="date" name="due_date" aria-label="Scheduled for">';
   return `<form class="add" id="addTask" data-kind="${kind}" data-list="${listId ?? ''}">
     ${title}${pick}${date}<button class="btn">Add</button></form>`;
 }
