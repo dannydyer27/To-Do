@@ -64,7 +64,8 @@ main { padding: 1.6rem clamp(1rem, 4vw, 3rem) 4rem; max-width: 820px; width: 100
 .add { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: .5rem; display: flex; flex-wrap: wrap; gap: .5rem; }
 .add .title { flex: 1 1 100%; background: transparent; border-color: transparent; }
 .add select, .add .date { flex: 1 1 100px; width: auto; min-width: 0; font-size: .9rem; }
-.add.target-add .title { flex: 2 1 180px; }
+.add.target-add select[name="list_id"] { flex: 1 1 120px; }
+.add.target-add select[name="task_id"] { flex: 2 1 180px; }
 
 ul { list-style: none; margin: 0; padding: 0; }
 .task { display: flex; align-items: center; border-bottom: 1px solid var(--line); }
@@ -300,13 +301,32 @@ const targetChoice = (t) => t.target_date === today() ? 'today' : t.target_week 
 const section = (title, items, showList = true) =>
   items.length ? `${title ? `<h2>${title}</h2>` : ''}<ul>${items.map((t) => row(t, showList)).join('')}</ul>` : '';
 
+const targetTasks = (listId) => open().filter((t) => t.list_id === listId);
+function targetTaskOptions(items, selected = '') {
+  const hasSelection = items.some((t) => String(t.id) === selected);
+  return `<option value="" ${hasSelection ? '' : 'selected'} disabled>${items.length ? 'Select a task' : 'No open tasks in this folder'}</option>` +
+    items.map((t) => `<option value="${t.id}" ${String(t.id) === selected ? 'selected' : ''}>${esc(t.title)}</option>`).join('');
+}
+function updateTargetForm(form, selected = '') {
+  const items = targetTasks(form.elements.list_id.value);
+  form.elements.task_id.innerHTML = targetTaskOptions(items, selected);
+  form.querySelector('.btn').disabled = !items.length;
+}
+
 function addForm(kind, listId) {
   const targetAdd = kind === 'today' || kind === 'week';
   const pick = kind === 'list' ? '' : `<select name="list_id" aria-label="List">${lists.map((l) => `<option value="${l.id}">${esc(l.name)}</option>`).join('')}</select>`;
-  const title = `<input class="title" name="title" maxlength="500" required autocomplete="off" aria-label="New task" placeholder="${kind === 'today' ? 'Add a target for today' : kind === 'week' ? 'Add a target for this week' : 'Add a task'}">`;
-  const date = targetAdd ? '' : `<input class="date" type="date" name="due_date" aria-label="Scheduled for" ${kind === 'scheduled' ? `required value="${today()}"` : ''}>`;
-  return `<form class="add${targetAdd ? ' target-add' : ''}" id="addTask" data-kind="${kind}" data-list="${listId ?? ''}">
-    ${targetAdd ? pick + title : title + pick}${date}<button class="btn">Add</button></form>`;
+  if (targetAdd) {
+    const folder = lists[0]?.id ?? '';
+    const items = targetTasks(folder);
+    const item = `<select name="task_id" aria-label="Task" required>${targetTaskOptions(items)}</select>`;
+    return `<form class="add target-add" id="addTask" data-kind="${kind}" data-list="${listId ?? ''}">
+      ${pick}${item}<button class="btn" ${items.length ? '' : 'disabled'}>Add target</button></form>`;
+  }
+  const title = '<input class="title" name="title" maxlength="500" required autocomplete="off" aria-label="New task" placeholder="Add a task">';
+  const date = `<input class="date" type="date" name="due_date" aria-label="Scheduled for" ${kind === 'scheduled' ? `required value="${today()}"` : ''}>`;
+  return `<form class="add" id="addTask" data-kind="${kind}" data-list="${listId ?? ''}">
+    ${title}${pick}${date}<button class="btn">Add</button></form>`;
 }
 
 function head(title, sub, extra = '') {
@@ -389,6 +409,7 @@ function render() {
   const g = $('#addTask');
   if (g && kept && key === g.dataset.kind + g.dataset.list) {
     for (const [k, v] of Object.entries(kept)) if (g.elements[k]) g.elements[k].value = v;
+    if (g.dataset.kind === 'today' || g.dataset.kind === 'week') updateTargetForm(g, kept.task_id);
     if (focused) g.elements[focused]?.focus();
   }
 }
@@ -459,6 +480,11 @@ document.addEventListener('click', async (e) => {
   }
 });
 document.addEventListener('change', (e) => {
+  const folder = e.target.closest('#addTask select[name="list_id"]');
+  if (folder && ['today', 'week'].includes(folder.form.dataset.kind)) {
+    updateTargetForm(folder.form);
+    return;
+  }
   const select = e.target.closest('[data-target]');
   if (!select) return;
   const t = tasks.find((x) => x.id === select.closest('.task')?.dataset.id);
@@ -474,6 +500,21 @@ document.addEventListener('submit', async (e) => {
   const f = e.target;
   if (f.id === 'addTask') {
     e.preventDefault();
+    if (f.dataset.kind === 'today' || f.dataset.kind === 'week') {
+      const t = tasks.find((x) => x.id === f.elements.task_id.value && !x.completed_at);
+      if (!t) return;
+      f.querySelector('.btn').disabled = true;
+      await save(t.id, {
+        target_date: f.dataset.kind === 'today' ? today() : null,
+        target_week: f.dataset.kind === 'week' ? weekStart() : null,
+      });
+      const current = $('#addTask');
+      if (current) {
+        current.elements.task_id.value = '';
+        current.querySelector('.btn').disabled = !open().some((x) => x.list_id === current.elements.list_id.value);
+      }
+      return;
+    }
     const title = f.elements.title.value.trim();
     if (!title) return;
     const row = {
